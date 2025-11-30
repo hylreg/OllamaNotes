@@ -76,6 +76,23 @@ pip install -r requirements/requirements-convert_lora_to_gguf.txt
 
 ## 模型格式转换
 
+### 情况 0: 直接使用 Safetensors 格式（推荐，如果架构支持）
+
+根据 [Ollama 官方文档](https://docs.ollama.com/modelfile#build-from-a-safetensors-model)，如果您的模型架构在支持列表中，**可以直接使用 Safetensors 格式，无需转换**。
+
+**支持的架构：**
+- Llama (包括 Llama 2, Llama 3, Llama 3.1, 和 Llama 3.2)
+- Mistral (包括 Mistral 1, Mistral 2, 和 Mixtral)
+- Gemma (包括 Gemma 1 和 Gemma 2)
+- Phi3
+
+如果您的模型是上述架构之一，可以直接在 Modelfile 中使用：
+```dockerfile
+FROM /path/to/your/safetensors/model/directory
+```
+
+**注意：** 如果您的模型架构不在支持列表中（如 Qwen3、ChatGLM 等），则需要转换为 GGUF 格式（见下方情况 2）。
+
 ### 情况 1: LoRA 微调模型转换
 
 如果使用 LLaMA-Factory 进行 LoRA 微调，需要将 LoRA 权重转换为 GGUF 格式：
@@ -104,7 +121,7 @@ python convert_lora_to_gguf.py \
 # 使用 llama.cpp 的转换脚本
 python convert.py \
     /path/to/your/finetuned/model \
-    --outtype f16 \
+    --outtype f32 \
     --outdir /path/to/output
 
 # 或使用量化版本
@@ -171,12 +188,34 @@ PARAMETER num_predict 512
 SYSTEM You are a helpful assistant fine-tuned with LLaMA-Factory.
 ```
 
-### 使用完整 GGUF 模型的 Modelfile
+### 使用 Safetensors 模型的 Modelfile
 
-如果使用完整的 GGUF 模型文件：
+根据 [Ollama 官方文档](https://docs.ollama.com/modelfile#build-from-a-safetensors-model)，Ollama 支持直接从 Safetensors 格式的模型目录构建（无需转换）：
 
 ```dockerfile
-# 直接指定 GGUF 模型文件
+# 直接指定包含 Safetensors 文件的模型目录
+FROM /path/to/your/model/directory
+
+PARAMETER temperature 0.7
+PARAMETER num_predict 512
+
+SYSTEM You are a helpful assistant fine-tuned with LLaMA-Factory.
+```
+
+**支持的架构：**
+- Llama (包括 Llama 2, Llama 3, Llama 3.1, 和 Llama 3.2)
+- Mistral (包括 Mistral 1, Mistral 2, 和 Mixtral)
+- Gemma (包括 Gemma 1 和 Gemma 2)
+- Phi3
+
+**注意：** 如果您的模型架构不在上述支持列表中（如 Qwen3），则需要转换为 GGUF 格式。
+
+### 使用完整 GGUF 模型的 Modelfile
+
+如果使用完整的 GGUF 模型文件（或架构不支持 Safetensors 的情况）：
+
+```dockerfile
+# 直接指定 GGUF 模型文件（使用绝对路径）
 FROM /path/to/your/model.gguf
 
 PARAMETER temperature 0.7
@@ -376,6 +415,94 @@ ollama rm your-model-name
 - 使用量化版本的模型
 - 减少 `num_predict` 参数
 - 关闭其他占用内存的程序
+
+### Q8: 错误 "unsupported architecture"
+
+如果遇到 `Error: unsupported architecture "XXXForCausalLM"` 错误，可能的原因：
+
+**情况 1：模型架构不在支持列表中**
+
+虽然 Ollama 支持直接从 Safetensors 格式构建（参考[官方文档](https://docs.ollama.com/modelfile#build-from-a-safetensors-model)），但仅支持以下架构：
+- Llama (包括 Llama 2, Llama 3, Llama 3.1, 和 Llama 3.2)
+- Mistral (包括 Mistral 1, Mistral 2, 和 Mixtral)
+- Gemma (包括 Gemma 1 和 Gemma 2)
+- Phi3
+
+如果您的模型是 Qwen3、ChatGLM 等其他架构，则需要转换为 GGUF 格式。
+
+**详细转换指南：** 请参考 [Qwen3 模型转换为 GGUF 格式指南](./convert_qwen3_to_gguf.md)
+
+**情况 2：需要转换为 GGUF 格式**
+
+对于不支持的架构，需要将模型转换为 GGUF 格式：
+
+1. **将 HuggingFace 模型转换为 GGUF 格式：**
+
+```bash
+# 使用 llama.cpp 的转换工具
+cd llama.cpp
+
+# 安装转换依赖
+pip install -r requirements/requirements-convert-hf-to-gguf.txt
+
+# 转换模型（全精度）
+python3 convert_hf_to_gguf.py \
+    /Users/admin/Documents/LLaMA-Factory/Qwen3-0.6B-Thinking \
+    --outfile /Users/admin/Documents/LLaMA-Factory/Qwen3-0.6B-Thinking-gguf/ \
+    --outtype f32
+
+# 或转换为量化版本（推荐，节省空间）
+python3 convert_hf_to_gguf.py \
+    /Users/admin/Documents/LLaMA-Factory/Qwen3-0.6B-Thinking \
+    --outfile /Users/admin/Documents/LLaMA-Factory/Qwen3-0.6B-Thinking-gguf/ \
+    --outtype q4_0
+```
+
+2. **检查转换后的文件并修改 Modelfile：**
+
+首先检查生成的 GGUF 文件名：
+```bash
+ls -lh /Users/admin/Documents/LLaMA-Factory/Qwen3-0.6B-Thinking-gguf/*.gguf
+```
+
+然后修改 Modelfile 指向实际的 GGUF 文件（使用绝对路径，替换为实际文件名）：
+```dockerfile
+# 指向转换后的 GGUF 文件（使用绝对路径，文件名根据实际生成的文件名调整）
+FROM /Users/admin/Documents/LLaMA-Factory/Qwen3-0.6B-Thinking-gguf/qwen3-0.6b-thinking-f32.gguf
+
+TEMPLATE """{{ if .System }}<|im_start|>system
+{{ .System }}<|im_end|>
+{{ end }}{{ range .Messages }}{{ if eq .Role "user" }}<|im_start|>user
+{{ .Content }}<|im_end|>
+<|im_start|>assistant
+{{ else if eq .Role "assistant" }}{{ .Content }}<|im_end|>
+{{ end }}{{ end }}"""
+
+PARAMETER stop "<|im_end|>"
+PARAMETER num_ctx 4096
+```
+
+3. **重新创建模型：**
+
+```bash
+ollama create My-Qwen3-0.6B-Thinking -f /Users/admin/Documents/LLaMA-Factory/Qwen3-0.6B-Thinking-gguf/Modelfile
+```
+
+**对于支持的架构（Llama、Mistral、Gemma、Phi3）：**
+
+如果您的模型架构在支持列表中，可以直接使用 Safetensors 目录：
+
+```dockerfile
+# 直接使用 Safetensors 模型目录（使用绝对路径）
+FROM /path/to/your/safetensors/model/directory
+
+PARAMETER temperature 0.7
+PARAMETER num_predict 512
+```
+
+**注意：** 
+- 如果模型目录中包含多个 GGUF 文件（如不同量化版本），需要明确指定文件名
+- 使用绝对路径而不是相对路径，避免路径问题
 
 ---
 
