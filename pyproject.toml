@@ -1,0 +1,9 @@
+[project]
+name = "ollama-notes"
+version = "0.1.0"
+description = "Ollama Python SDK 使用示例和笔记项目"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "ollama",
+]
